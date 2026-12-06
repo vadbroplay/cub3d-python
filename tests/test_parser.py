@@ -1,5 +1,6 @@
 import pytest
 
+from cub3d.errors import SceneFormatError
 from cub3d.parser import parse_scene
 
 SCENE_TEXT = """\
@@ -43,7 +44,7 @@ def test_parse_invalid_color(tmp_path) -> None:
     invalid_scene = SCENE_TEXT.replace("F 220,100,0", "F 300,100,0")
     scene_file.write_text(invalid_scene, encoding="utf-8")
 
-    with pytest.raises(ValueError, match="от 0 до 255"):
+    with pytest.raises(SceneFormatError, match="от 0 до 255"):
         parse_scene(scene_file)
 
 
@@ -53,5 +54,15 @@ def test_parse_scene_without_player(tmp_path) -> None:
     invalid_scene = SCENE_TEXT.replace("10N001", "100001")
     scene_file.write_text(invalid_scene, encoding="utf-8")
 
-    with pytest.raises(ValueError, match="ровно один игрок"):
+    with pytest.raises(SceneFormatError, match="ровно один игрок"):
+        parse_scene(scene_file)
+
+
+def test_parse_unclosed_map(tmp_path) -> None:
+    """Парсер отклоняет незамкнутую карту."""
+    scene_file = tmp_path / "unclosed_map.cub"
+    invalid_scene = SCENE_TEXT.replace("111111\n", "110111\n", 1)
+    scene_file.write_text(invalid_scene, encoding="utf-8")
+
+    with pytest.raises(SceneFormatError, match="карта не замкнута"):
         parse_scene(scene_file)
