@@ -1,7 +1,10 @@
 import sys
 from pathlib import Path
 
+import pygame
+
 from cub3d.errors import SceneFormatError
+from cub3d.game import Game
 from cub3d.parser import parse_scene
 
 
@@ -22,14 +25,8 @@ def main() -> int:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
-    print("Текстуры:", scene.textures)
-    print("Пол:", scene.floor_color)
-    print("Потолок:", scene.ceiling_color)
-    print("Карта:")
-    for row in scene.map_rows:
-        print(row)
-    print("Игрок:", scene.player_x, scene.player_y, scene.player_direction)
-
+    pygame.init()
+    Game(scene).run()
     return 0
 
 
