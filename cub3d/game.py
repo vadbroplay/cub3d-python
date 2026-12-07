@@ -1,5 +1,7 @@
 """Игровое окно и отрисовка стен методом raycasting."""
 
+import math
+
 import pygame
 
 from cub3d.camera import Camera
@@ -29,7 +31,7 @@ class Game:
         running = True
 
         while running:
-            self.clock.tick(60)
+            delta_time = self.clock.tick(60) / 1000.0
 
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -37,6 +39,38 @@ class Game:
                 elif event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         running = False
+
+            keys = pygame.key.get_pressed()
+            rotation_speed = 2.0
+            move_speed = 3.0
+
+            if keys[pygame.K_LEFT]:
+                self._rotate(-rotation_speed * delta_time)
+            if keys[pygame.K_RIGHT]:
+                self._rotate(rotation_speed * delta_time)
+
+            move_x = 0.0
+            move_y = 0.0
+
+            forward = int(keys[pygame.K_w]) - int(keys[pygame.K_s])
+            strafe = int(keys[pygame.K_d]) - int(keys[pygame.K_a])
+
+            move_x = self.camera.dir_x * forward + self.camera.plane_x / 0.66 * strafe
+            move_y = self.camera.dir_y * forward + self.camera.plane_y / 0.66 * strafe
+
+            length = math.hypot(move_x, move_y)
+            if length > 0:
+                move_x = move_x / length * move_speed * delta_time
+                move_y = move_y / length * move_speed * delta_time
+
+                next_x = self.pos_x + move_x
+                next_y = self.pos_y + move_y
+
+                if self._is_walkable(next_x, self.pos_y):
+                    self.pos_x = next_x
+
+                if self._is_walkable(self.pos_x, next_y):
+                    self.pos_y = next_y
 
             self._render()
             pygame.display.flip()
@@ -85,3 +119,51 @@ class Game:
                 (screen_x, draw_start),
                 (screen_x, draw_start + wall_height),
             )
+
+    def _rotate(self, angle: float) -> None:
+        """Поворачивает направление взгляда и плоскость камеры."""
+        import math
+
+        cos_angle = math.cos(angle)
+        sin_angle = math.sin(angle)
+
+        dir_x = self.camera.dir_x * cos_angle - self.camera.dir_y * sin_angle
+        dir_y = self.camera.dir_x * sin_angle + self.camera.dir_y * cos_angle
+
+        plane_x = self.camera.plane_x * cos_angle - self.camera.plane_y * sin_angle
+        plane_y = self.camera.plane_x * sin_angle + self.camera.plane_y * cos_angle
+
+        self.camera = Camera(
+            dir_x=dir_x,
+            dir_y=dir_y,
+            plane_x=plane_x,
+            plane_y=plane_y,
+        )
+
+    def _is_walkable(self, x: float, y: float) -> bool:
+        """Проверяет, можно ли переместиться в указанную позицию."""
+        margin = 0.2
+
+        check_points = (
+            (x - margin, y - margin),
+            (x + margin, y - margin),
+            (x - margin, y + margin),
+            (x + margin, y + margin),
+        )
+
+        for check_x, check_y in check_points:
+            map_x = int(check_x)
+            map_y = int(check_y)
+
+            if (
+                map_y < 0
+                or map_y >= len(self.map_rows)
+                or map_x < 0
+                or map_x >= len(self.map_rows[map_y])
+            ):
+                return False
+
+            if self.map_rows[map_y][map_x] == "1":
+                return False
+
+        return True
