@@ -22,7 +22,7 @@
 
 ```bash
 git clone https://github.com/vadbroplay/cub3d-python
-cd fdf-python
+cd cub3d-python
 ```
 
 Создайте виртуальное окружение и установите зависимости для разработки:
