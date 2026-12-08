@@ -25,6 +25,12 @@ class Game:
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         pygame.display.set_caption("cub3d — Raycasting")
         self.clock = pygame.time.Clock()
+        self.textures = {
+            "north": pygame.image.load(scene.textures.north).convert(),
+            "south": pygame.image.load(scene.textures.south).convert(),
+            "west": pygame.image.load(scene.textures.west).convert(),
+            "east": pygame.image.load(scene.textures.east).convert(),
+        }
 
     def run(self) -> None:
         """Запускает игровой цикл."""
@@ -78,7 +84,7 @@ class Game:
         pygame.quit()
 
     def _render(self) -> None:
-        """Рисует потолок, пол и вертикальные полосы стен."""
+        """Рисует потолок, пол и текстурированные стены."""
         self.screen.fill(self.scene.ceiling_color)
 
         pygame.draw.rect(
@@ -105,19 +111,42 @@ class Game:
             )
 
             distance = max(hit.perpendicular_distance, 0.001)
-            wall_height = min(
-                int(WINDOW_HEIGHT / distance),
-                WINDOW_HEIGHT,
+            wall_height = max(1, int(WINDOW_HEIGHT / distance))
+
+            wall_top = (WINDOW_HEIGHT - wall_height) // 2
+
+            if hit.wall_facing == 0:
+                wall_x = self.pos_y + distance * ray_dir_y
+
+                if ray_dir_x > 0:
+                    texture = self.textures["west"]
+                    wall_x = 1.0 - (wall_x - math.floor(wall_x))
+                else:
+                    texture = self.textures["east"]
+                    wall_x -= math.floor(wall_x)
+            else:
+                wall_x = self.pos_x + distance * ray_dir_x
+
+                if ray_dir_y > 0:
+                    texture = self.textures["south"]
+                    wall_x -= math.floor(wall_x)
+                else:
+                    texture = self.textures["north"]
+                    wall_x = 1.0 - (wall_x - math.floor(wall_x))
+
+            texture_x = int(wall_x * texture.get_width())
+            texture_x = max(0, min(texture_x, texture.get_width() - 1))
+
+            texture_column = texture.subsurface((texture_x, 0, 1, texture.get_height()))
+
+            scaled_column = pygame.transform.scale(
+                texture_column,
+                (1, wall_height),
             )
-            draw_start = (WINDOW_HEIGHT - wall_height) // 2
 
-            color = (100, 100, 100) if hit.wall_facing == 0 else (170, 170, 170)
-
-            pygame.draw.line(
-                self.screen,
-                color,
-                (screen_x, draw_start),
-                (screen_x, draw_start + wall_height),
+            self.screen.blit(
+                scaled_column,
+                (screen_x, wall_top),
             )
 
     def _rotate(self, angle: float) -> None:
