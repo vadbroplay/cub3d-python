@@ -1,5 +1,7 @@
 """Игровое окно и отрисовка стен методом raycasting."""
 
+import math
+
 import pygame
 
 from cub3d.camera import Camera
@@ -23,13 +25,19 @@ class Game:
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         pygame.display.set_caption("cub3d — Raycasting")
         self.clock = pygame.time.Clock()
+        self.textures = {
+            "north": pygame.image.load(scene.textures.north).convert(),
+            "south": pygame.image.load(scene.textures.south).convert(),
+            "west": pygame.image.load(scene.textures.west).convert(),
+            "east": pygame.image.load(scene.textures.east).convert(),
+        }
 
     def run(self) -> None:
         """Запускает игровой цикл."""
         running = True
 
         while running:
-            self.clock.tick(60)
+            delta_time = self.clock.tick(60) / 1000.0
 
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -38,13 +46,45 @@ class Game:
                     if event.key == pygame.K_ESCAPE:
                         running = False
 
+            keys = pygame.key.get_pressed()
+            rotation_speed = 2.0
+            move_speed = 3.0
+
+            if keys[pygame.K_LEFT]:
+                self._rotate(-rotation_speed * delta_time)
+            if keys[pygame.K_RIGHT]:
+                self._rotate(rotation_speed * delta_time)
+
+            move_x = 0.0
+            move_y = 0.0
+
+            forward = int(keys[pygame.K_w]) - int(keys[pygame.K_s])
+            strafe = int(keys[pygame.K_d]) - int(keys[pygame.K_a])
+
+            move_x = self.camera.dir_x * forward + self.camera.plane_x / 0.66 * strafe
+            move_y = self.camera.dir_y * forward + self.camera.plane_y / 0.66 * strafe
+
+            length = math.hypot(move_x, move_y)
+            if length > 0:
+                move_x = move_x / length * move_speed * delta_time
+                move_y = move_y / length * move_speed * delta_time
+
+                next_x = self.pos_x + move_x
+                next_y = self.pos_y + move_y
+
+                if self._is_walkable(next_x, self.pos_y):
+                    self.pos_x = next_x
+
+                if self._is_walkable(self.pos_x, next_y):
+                    self.pos_y = next_y
+
             self._render()
             pygame.display.flip()
 
         pygame.quit()
 
     def _render(self) -> None:
-        """Рисует потолок, пол и вертикальные полосы стен."""
+        """Рисует потолок, пол и текстурированные стены."""
         self.screen.fill(self.scene.ceiling_color)
 
         pygame.draw.rect(
@@ -71,17 +111,88 @@ class Game:
             )
 
             distance = max(hit.perpendicular_distance, 0.001)
-            wall_height = min(
-                int(WINDOW_HEIGHT / distance),
-                WINDOW_HEIGHT,
-            )
-            draw_start = (WINDOW_HEIGHT - wall_height) // 2
+            wall_height = max(1, int(WINDOW_HEIGHT / distance))
 
-            color = (100, 100, 100) if hit.wall_facing == 0 else (170, 170, 170)
+            wall_top = (WINDOW_HEIGHT - wall_height) // 2
 
-            pygame.draw.line(
-                self.screen,
-                color,
-                (screen_x, draw_start),
-                (screen_x, draw_start + wall_height),
+            if hit.wall_facing == 0:
+                wall_x = self.pos_y + distance * ray_dir_y
+
+                if ray_dir_x > 0:
+                    texture = self.textures["west"]
+                    wall_x = 1.0 - (wall_x - math.floor(wall_x))
+                else:
+                    texture = self.textures["east"]
+                    wall_x -= math.floor(wall_x)
+            else:
+                wall_x = self.pos_x + distance * ray_dir_x
+
+                if ray_dir_y > 0:
+                    texture = self.textures["south"]
+                    wall_x -= math.floor(wall_x)
+                else:
+                    texture = self.textures["north"]
+                    wall_x = 1.0 - (wall_x - math.floor(wall_x))
+
+            texture_x = int(wall_x * texture.get_width())
+            texture_x = max(0, min(texture_x, texture.get_width() - 1))
+
+            texture_column = texture.subsurface((texture_x, 0, 1, texture.get_height()))
+
+            scaled_column = pygame.transform.scale(
+                texture_column,
+                (1, wall_height),
             )
+
+            self.screen.blit(
+                scaled_column,
+                (screen_x, wall_top),
+            )
+
+    def _rotate(self, angle: float) -> None:
+        """Поворачивает направление взгляда и плоскость камеры."""
+        import math
+
+        cos_angle = math.cos(angle)
+        sin_angle = math.sin(angle)
+
+        dir_x = self.camera.dir_x * cos_angle - self.camera.dir_y * sin_angle
+        dir_y = self.camera.dir_x * sin_angle + self.camera.dir_y * cos_angle
+
+        plane_x = self.camera.plane_x * cos_angle - self.camera.plane_y * sin_angle
+        plane_y = self.camera.plane_x * sin_angle + self.camera.plane_y * cos_angle
+
+        self.camera = Camera(
+            dir_x=dir_x,
+            dir_y=dir_y,
+            plane_x=plane_x,
+            plane_y=plane_y,
+        )
+
+    def _is_walkable(self, x: float, y: float) -> bool:
+        """Проверяет, можно ли переместиться в указанную позицию."""
+        margin = 0.2
+
+        check_points = (
+            (x - margin, y - margin),
+            (x + margin, y - margin),
+            (x - margin, y + margin),
+            (x + margin, y + margin),
+        )
+
+        for check_x, check_y in check_points:
+            map_x = int(check_x)
+            map_y = int(check_y)
+
+            if (
+                map_y < 0
+                or map_y >= len(self.map_rows)
+                or map_x < 0
+                or map_x >= len(self.map_rows[map_y])
+            ):
+                return False
+
+            if self.map_rows[map_y][map_x] == "1":
+                return False
+
+        return True
