@@ -25,6 +25,7 @@ class Game:
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         pygame.display.set_caption("cub3d — Raycasting")
         self.clock = pygame.time.Clock()
+        self.font = pygame.font.Font(None, 24)
         self.textures = {
             "north": pygame.image.load(scene.textures.north).convert(),
             "south": pygame.image.load(scene.textures.south).convert(),
@@ -79,6 +80,13 @@ class Game:
                     self.pos_y = next_y
 
             self._render()
+
+            fps = self.clock.get_fps()
+            fps_text = self.font.render(f"FPS: {fps:.1f}", True, (255, 255, 255))
+
+            fps_x = WINDOW_WIDTH - fps_text.get_width() - 10
+            self.screen.blit(fps_text, (fps_x, 10))
+
             pygame.display.flip()
 
         pygame.quit()
