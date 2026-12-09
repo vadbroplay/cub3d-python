@@ -12,6 +12,7 @@ class RayHit:
     map_x: int
     map_y: int
     side: int
+    is_door: bool = False
 
     @property
     def perpendicular_distance(self) -> float:
@@ -30,6 +31,7 @@ def cast_ray(
     pos_y: float,
     ray_dir_x: float,
     ray_dir_y: float,
+    open_doors: set[tuple[int, int]] | None = None,
 ) -> RayHit:
     """Находит первую стену на пути луча с помощью алгоритма DDA."""
     map_x = int(pos_x)
@@ -70,7 +72,10 @@ def cast_ray(
         ):
             raise ValueError("Луч вышел за границы карты")
 
-        if map_rows[map_y][map_x] == "1":
+        cell = map_rows[map_y][map_x]
+        is_door = cell == "D" and (map_x, map_y) not in (open_doors or set())
+
+        if cell == "1" or is_door:
             if side == 0:
                 distance = side_dist_x - delta_dist_x
             else:
@@ -81,4 +86,5 @@ def cast_ray(
                 map_x=map_x,
                 map_y=map_y,
                 side=side,
+                is_door=is_door,
             )

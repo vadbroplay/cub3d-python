@@ -66,3 +66,38 @@ def test_parse_unclosed_map(tmp_path) -> None:
 
     with pytest.raises(SceneFormatError, match="карта не замкнута"):
         parse_scene(scene_file)
+
+
+def test_parse_scene_with_door_texture(tmp_path) -> None:
+    """Парсер сохраняет путь к текстуре двери."""
+    scene_file = tmp_path / "door.cub"
+    scene_text = SCENE_TEXT.replace(
+        "EA ./textures/east.png",
+        "EA ./textures/east.png\nDO ./textures/door.png",
+    )
+    scene_file.write_text(scene_text, encoding="utf-8")
+
+    scene = parse_scene(scene_file)
+
+    assert scene.door_texture == "./textures/door.png"
+
+
+def test_parse_scene_without_door_texture(tmp_path) -> None:
+    """Старые сцены без текстуры двери продолжают работать."""
+    scene_file = tmp_path / "no_door.cub"
+    scene_file.write_text(SCENE_TEXT, encoding="utf-8")
+
+    scene = parse_scene(scene_file)
+
+    assert scene.door_texture is None
+
+
+def test_parse_scene_with_door_cell(tmp_path) -> None:
+    """Парсер принимает символ D в качестве двери."""
+    scene_file = tmp_path / "door_cell.cub"
+    scene_text = SCENE_TEXT.replace("100001", "10D001", 1)
+    scene_file.write_text(scene_text, encoding="utf-8")
+
+    scene = parse_scene(scene_file)
+
+    assert "D" in scene.map_rows[1]
