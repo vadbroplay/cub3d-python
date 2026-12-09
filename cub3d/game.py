@@ -33,6 +33,7 @@ class Game:
             "east": pygame.image.load(scene.textures.east).convert(),
         }
         self.shading_enabled = True
+        self.minimap_enabled = False
 
     def run(self) -> None:
         """Запускает игровой цикл."""
@@ -57,6 +58,8 @@ class Game:
                         running = False
                     elif event.key == pygame.K_f:
                         self.shading_enabled = not self.shading_enabled
+                    elif event.key == pygame.K_m:
+                        self.minimap_enabled = not self.minimap_enabled
 
             keys = pygame.key.get_pressed()
             rotation_speed = 2.0
@@ -91,6 +94,8 @@ class Game:
                     self.pos_y = next_y
 
             self._render()
+            if self.minimap_enabled:
+                self._render_minimap()
 
             fps = self.clock.get_fps()
             fps_text = self.font.render(f"FPS: {fps:.1f}", True, (255, 255, 255))
@@ -176,6 +181,97 @@ class Game:
                 scaled_column,
                 (screen_x, wall_top),
             )
+
+    def _render_minimap(self) -> None:
+        """Отрисовывает мини-карту в левом верхнем углу."""
+        tile_size = min(
+            12,
+            180
+            // max(
+                len(self.map_rows),
+                max(len(row) for row in self.map_rows),
+            ),
+        )
+        tile_size = max(3, tile_size)
+
+        padding = 8
+        map_width = max(len(row) for row in self.map_rows) * tile_size
+        map_height = len(self.map_rows) * tile_size
+
+        minimap = pygame.Surface(
+            (map_width, map_height),
+            pygame.SRCALPHA,
+        )
+        minimap.fill((0, 0, 0, 180))
+
+        for y, row in enumerate(self.map_rows):
+            for x, cell in enumerate(row):
+                rect = (
+                    x * tile_size,
+                    y * tile_size,
+                    tile_size - 1,
+                    tile_size - 1,
+                )
+
+                if cell == "1":
+                    pygame.draw.rect(minimap, (180, 180, 180), rect)
+                elif cell == "D":
+                    pygame.draw.rect(minimap, (180, 120, 40), rect)
+
+        player_x = int(self.pos_x * tile_size)
+        player_y = int(self.pos_y * tile_size)
+
+        half_fov = math.radians(30)
+        ray_count = 61
+        direction_angle = math.atan2(
+            self.camera.dir_y,
+            self.camera.dir_x,
+        )
+
+        fov_points = [(player_x, player_y)]
+
+        for i in range(ray_count):
+            angle_offset = -half_fov + (2 * half_fov * i / (ray_count - 1))
+            angle = direction_angle + angle_offset
+            ray_dir_x = math.cos(angle)
+            ray_dir_y = math.sin(angle)
+
+            try:
+                hit = cast_ray(
+                    self.map_rows,
+                    self.pos_x,
+                    self.pos_y,
+                    ray_dir_x,
+                    ray_dir_y,
+                )
+                distance = hit.distance
+            except ValueError:
+                distance = 6.0
+
+            end_x = player_x + int(ray_dir_x * distance * tile_size)
+            end_y = player_y + int(ray_dir_y * distance * tile_size)
+            fov_points.append((end_x, end_y))
+
+        if len(fov_points) >= 3:
+            fov_surface = pygame.Surface(
+                (map_width, map_height),
+                pygame.SRCALPHA,
+            )
+            pygame.draw.polygon(
+                fov_surface,
+                (255, 220, 0, 75),
+                fov_points,
+            )
+            minimap.blit(fov_surface, (0, 0))
+
+        pygame.draw.circle(
+            minimap,
+            (255, 50, 50),
+            (player_x, player_y),
+            max(2, tile_size // 3),
+        )
+
+        self.screen.blit(minimap, (padding, padding))
 
     def _rotate(self, angle: float) -> None:
         """Поворачивает направление взгляда и плоскость камеры."""
