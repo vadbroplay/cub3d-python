@@ -36,10 +36,21 @@ class Game:
         self.door_texture = None
         if scene.door_texture is not None:
             self.door_texture = pygame.image.load(scene.door_texture).convert()
+        self.sprite_texture = None
+        if scene.sprite_texture is not None:
+            self.sprite_texture = pygame.image.load(
+                scene.sprite_texture
+            ).convert_alpha()
         self.shading_enabled = True
         self.minimap_enabled = False
         self.fps_enabled = False
         self.open_doors: set[tuple[int, int]] = set()
+        self.sprites = [
+            (x + 0.5, y + 0.5)
+            for y, row in enumerate(self.map_rows)
+            for x, cell in enumerate(row)
+            if cell == "X"
+        ]
 
     def run(self) -> None:
         """Запускает игровой цикл."""
@@ -136,7 +147,7 @@ class Game:
                 WINDOW_HEIGHT // 2,
             ),
         )
-
+        z_buffer = [float("inf")] * WINDOW_WIDTH
         for screen_x in range(WINDOW_WIDTH):
             camera_x = 2 * screen_x / WINDOW_WIDTH - 1
             ray_dir_x, ray_dir_y = self.camera.ray_direction(camera_x)
@@ -151,6 +162,7 @@ class Game:
             )
 
             distance = max(hit.perpendicular_distance, 0.001)
+            z_buffer[screen_x] = distance
             brightness = 1.0 / (1.0 + 0.12 * distance)
             if hit.wall_facing == 1:
                 brightness *= 0.8
@@ -205,6 +217,86 @@ class Game:
                 scaled_column,
                 (screen_x, wall_top),
             )
+
+        self._render_sprites(z_buffer)
+
+    def _render_sprites(self, z_buffer: list[float]) -> None:
+        """Рисует спрайты с учётом перспективы и стен."""
+        if self.sprite_texture is None:
+            return
+
+        sprite_order = sorted(
+            self.sprites,
+            key=lambda sprite: (
+                (sprite[0] - self.pos_x) ** 2 + (sprite[1] - self.pos_y) ** 2
+            ),
+            reverse=True,
+        )
+
+        texture_width = self.sprite_texture.get_width()
+        texture_height = self.sprite_texture.get_height()
+
+        for sprite_x, sprite_y in sprite_order:
+            relative_x = sprite_x - self.pos_x
+            relative_y = sprite_y - self.pos_y
+
+            determinant = (
+                self.camera.plane_x * self.camera.dir_y
+                - self.camera.dir_x * self.camera.plane_y
+            )
+            if abs(determinant) < 1e-10:
+                continue
+
+            inverse_determinant = 1.0 / determinant
+
+            transform_x = inverse_determinant * (
+                self.camera.dir_y * relative_x - self.camera.dir_x * relative_y
+            )
+            transform_y = inverse_determinant * (
+                -self.camera.plane_y * relative_x + self.camera.plane_x * relative_y
+            )
+
+            if transform_y <= 0.1:
+                continue
+
+            screen_x = int(WINDOW_WIDTH / 2 * (1 + transform_x / transform_y))
+            sprite_height = max(1, abs(int(WINDOW_HEIGHT / transform_y)))
+            sprite_width = max(1, int(sprite_height * texture_width / texture_height))
+
+            sprite_start_y = (WINDOW_HEIGHT - sprite_height) // 2
+            sprite_start_x = screen_x - sprite_width // 2
+
+            draw_start_y = max(0, sprite_start_y)
+            draw_end_y = min(
+                WINDOW_HEIGHT,
+                sprite_start_y + sprite_height,
+            )
+            draw_start_x = max(0, sprite_start_x)
+            draw_end_x = min(
+                WINDOW_WIDTH,
+                sprite_start_x + sprite_width,
+            )
+
+            if draw_start_y >= draw_end_y or draw_start_x >= draw_end_x:
+                continue
+
+            scaled_sprite = pygame.transform.scale(
+                self.sprite_texture,
+                (sprite_width, sprite_height),
+            )
+
+            source_start_y = draw_start_y - sprite_start_y
+            draw_height = draw_end_y - draw_start_y
+
+            for stripe in range(draw_start_x, draw_end_x):
+                if transform_y >= z_buffer[stripe]:
+                    continue
+
+                source_x = stripe - sprite_start_x
+                texture_column = scaled_sprite.subsurface(
+                    (source_x, source_start_y, 1, draw_height)
+                )
+                self.screen.blit(texture_column, (stripe, draw_start_y))
 
     def _render_minimap(self) -> None:
         """Отрисовывает мини-карту в левом верхнем углу."""
@@ -294,6 +386,17 @@ class Game:
             (player_x, player_y),
             max(2, tile_size // 3),
         )
+
+        for sprite_x, sprite_y in self.sprites:
+            minimap_sprite_x = int(sprite_x * tile_size)
+            minimap_sprite_y = int(sprite_y * tile_size)
+
+            pygame.draw.circle(
+                minimap,
+                (255, 255, 0),
+                (minimap_sprite_x, minimap_sprite_y),
+                max(2, tile_size // 3),
+            )
 
         self.screen.blit(minimap, (padding, padding))
 
