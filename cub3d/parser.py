@@ -19,6 +19,7 @@ class Scene:
     """Данные сцены для игры."""
 
     textures: TexturePaths
+    door_texture: str | None
     floor_color: tuple[int, int, int]
     ceiling_color: tuple[int, int, int]
     map_rows: tuple[str, ...]
@@ -48,7 +49,7 @@ def _validate_map(map_rows: list[str]) -> None:
     """Проверяет, что карта замкнута стенами."""
     for y, row in enumerate(map_rows):
         for x, char in enumerate(row):
-            if char not in "0NSEW":
+            if char not in "0NSEWD":
                 continue
 
             for neighbor_x, neighbor_y in (
@@ -82,6 +83,7 @@ def parse_scene(path: str | Path) -> Scene:
     map_started = False
 
     texture_keys = {"NO", "SO", "WE", "EA"}
+    optional_texture_keys = {"DO"}
 
     for raw_line in lines:
         line = raw_line.strip()
@@ -95,7 +97,7 @@ def parse_scene(path: str | Path) -> Scene:
             parts = line.split(maxsplit=1)
             key = parts[0]
 
-            if key in texture_keys:
+            if key in texture_keys | optional_texture_keys:
                 if len(parts) != 2 or not parts[1]:
                     raise SceneFormatError(f"Не указан путь текстуры: {key}")
                 if key in textures:
@@ -117,9 +119,15 @@ def parse_scene(path: str | Path) -> Scene:
         else:
             map_rows.append(raw_line.rstrip())
 
-    if set(textures) != texture_keys:
+    if not texture_keys.issubset(textures):
         missing = texture_keys - set(textures)
         raise SceneFormatError(f"Не указаны текстуры: {', '.join(sorted(missing))}")
+
+    unknown_textures = set(textures) - texture_keys - optional_texture_keys
+    if unknown_textures:
+        raise SceneFormatError(
+            f"Неизвестные текстуры: {', '.join(sorted(unknown_textures))}"
+        )
 
     if floor_color is None or ceiling_color is None:
         raise SceneFormatError("Необходимо указать цвета пола (F) и потолка (C)")
@@ -136,7 +144,7 @@ def parse_scene(path: str | Path) -> Scene:
         for x, char in enumerate(row):
             if char in "NSEW":
                 player_positions.append((x, y, char))
-            elif char not in " 01":
+            elif char not in " 01D":
                 raise SceneFormatError(
                     f"строка {y + 1}, колонка {x + 1}: "
                     f"недопустимый символ {char!r} в карте"
@@ -155,6 +163,7 @@ def parse_scene(path: str | Path) -> Scene:
             west=textures["WE"],
             east=textures["EA"],
         ),
+        door_texture=textures.get("DO"),
         floor_color=floor_color,
         ceiling_color=ceiling_color,
         map_rows=tuple(map_rows),

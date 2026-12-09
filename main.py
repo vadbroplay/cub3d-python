@@ -26,7 +26,7 @@ def main() -> int:
         return 1
 
     pygame.init()
-    Game(scene).run()
+    Game(scene, scene_path.name).run()
     return 0
 
 

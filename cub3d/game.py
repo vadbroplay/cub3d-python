@@ -15,7 +15,7 @@ WINDOW_HEIGHT = 600
 class Game:
     """Простая сцена с отрисовкой стен без текстур."""
 
-    def __init__(self, scene: Scene) -> None:
+    def __init__(self, scene: Scene, scene_name: str = "Raycasting") -> None:
         self.scene = scene
         self.map_rows = scene.map_rows
         self.pos_x = scene.player_x + 0.5
@@ -23,7 +23,7 @@ class Game:
         self.camera = Camera.from_direction(scene.player_direction)
 
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
-        pygame.display.set_caption("cub3d — Raycasting")
+        pygame.display.set_caption(f"cub3d — {scene_name}")
         self.clock = pygame.time.Clock()
         self.font = pygame.font.Font(None, 24)
         self.textures = {
@@ -32,8 +32,14 @@ class Game:
             "west": pygame.image.load(scene.textures.west).convert(),
             "east": pygame.image.load(scene.textures.east).convert(),
         }
+
+        self.door_texture = None
+        if scene.door_texture is not None:
+            self.door_texture = pygame.image.load(scene.door_texture).convert()
         self.shading_enabled = True
         self.minimap_enabled = False
+        self.fps_enabled = False
+        self.open_doors: set[tuple[int, int]] = set()
 
     def run(self) -> None:
         """Запускает игровой цикл."""
@@ -60,6 +66,10 @@ class Game:
                         self.shading_enabled = not self.shading_enabled
                     elif event.key == pygame.K_m:
                         self.minimap_enabled = not self.minimap_enabled
+                    elif event.key == pygame.K_e:
+                        self._toggle_door()
+                    elif event.key == pygame.K_r:
+                        self.fps_enabled = not self.fps_enabled
 
             keys = pygame.key.get_pressed()
             rotation_speed = 2.0
@@ -97,11 +107,16 @@ class Game:
             if self.minimap_enabled:
                 self._render_minimap()
 
-            fps = self.clock.get_fps()
-            fps_text = self.font.render(f"FPS: {fps:.1f}", True, (255, 255, 255))
-
-            fps_x = WINDOW_WIDTH - fps_text.get_width() - 10
-            self.screen.blit(fps_text, (fps_x, 10))
+            if self.fps_enabled:
+                fps_text = self.font.render(
+                    f"FPS: {self.clock.get_fps():.0f}",
+                    True,
+                    (255, 255, 255),
+                )
+                self.screen.blit(
+                    fps_text,
+                    (WINDOW_WIDTH - fps_text.get_width() - 10, 10),
+                )
 
             pygame.display.flip()
 
@@ -132,6 +147,7 @@ class Game:
                 self.pos_y,
                 ray_dir_x,
                 ray_dir_y,
+                self.open_doors,
             )
 
             distance = max(hit.perpendicular_distance, 0.001)
@@ -142,24 +158,32 @@ class Game:
 
             wall_top = (WINDOW_HEIGHT - wall_height) // 2
 
-            if hit.wall_facing == 0:
-                wall_x = self.pos_y + distance * ray_dir_y
-
-                if ray_dir_x > 0:
-                    texture = self.textures["west"]
-                    wall_x = 1.0 - (wall_x - math.floor(wall_x))
+            if hit.is_door and self.door_texture is not None:
+                texture = self.door_texture
+                if hit.wall_facing == 0:
+                    wall_x = self.pos_y + distance * ray_dir_y
                 else:
-                    texture = self.textures["east"]
-                    wall_x -= math.floor(wall_x)
+                    wall_x = self.pos_x + distance * ray_dir_x
+                wall_x -= math.floor(wall_x)
             else:
-                wall_x = self.pos_x + distance * ray_dir_x
+                if hit.wall_facing == 0:
+                    wall_x = self.pos_y + distance * ray_dir_y
 
-                if ray_dir_y > 0:
-                    texture = self.textures["south"]
-                    wall_x -= math.floor(wall_x)
+                    if ray_dir_x > 0:
+                        texture = self.textures["west"]
+                        wall_x = 1.0 - (wall_x - math.floor(wall_x))
+                    else:
+                        texture = self.textures["east"]
+                        wall_x -= math.floor(wall_x)
                 else:
-                    texture = self.textures["north"]
-                    wall_x = 1.0 - (wall_x - math.floor(wall_x))
+                    wall_x = self.pos_x + distance * ray_dir_x
+
+                    if ray_dir_y > 0:
+                        texture = self.textures["south"]
+                        wall_x -= math.floor(wall_x)
+                    else:
+                        texture = self.textures["north"]
+                        wall_x = 1.0 - (wall_x - math.floor(wall_x))
 
             texture_x = int(wall_x * texture.get_width())
             texture_x = max(0, min(texture_x, texture.get_width() - 1))
@@ -316,7 +340,43 @@ class Game:
             ):
                 return False
 
-            if self.map_rows[map_y][map_x] == "1":
+            cell = self.map_rows[map_y][map_x]
+
+            if cell == "1":
+                return False
+
+            if cell == "D" and (map_x, map_y) not in self.open_doors:
                 return False
 
         return True
+
+    def _toggle_door(self) -> None:
+        """Открывает или закрывает дверь перед игроком."""
+        check_distance = 1.5
+        target_x = self.pos_x + self.camera.dir_x * check_distance
+        target_y = self.pos_y + self.camera.dir_y * check_distance
+
+        map_x = int(target_x)
+        map_y = int(target_y)
+
+        if (
+            map_y < 0
+            or map_y >= len(self.map_rows)
+            or map_x < 0
+            or map_x >= len(self.map_rows[map_y])
+        ):
+            return
+
+        if self.map_rows[map_y][map_x] != "D":
+            return
+
+        door_position = (map_x, map_y)
+
+        if door_position in self.open_doors:
+            if self._is_walkable(
+                map_x + 0.5,
+                map_y + 0.5,
+            ):
+                self.open_doors.remove(door_position)
+        else:
+            self.open_doors.add(door_position)
