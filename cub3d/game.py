@@ -32,6 +32,7 @@ class Game:
             "west": pygame.image.load(scene.textures.west).convert(),
             "east": pygame.image.load(scene.textures.east).convert(),
         }
+        self.shading_enabled = True
 
     def run(self) -> None:
         """Запускает игровой цикл."""
@@ -46,6 +47,8 @@ class Game:
                 elif event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         running = False
+                    elif event.key == pygame.K_f:
+                        self.shading_enabled = not self.shading_enabled
 
             keys = pygame.key.get_pressed()
             rotation_speed = 2.0
@@ -119,6 +122,9 @@ class Game:
             )
 
             distance = max(hit.perpendicular_distance, 0.001)
+            brightness = 1.0 / (1.0 + 0.12 * distance)
+            if hit.wall_facing == 1:
+                brightness *= 0.8
             wall_height = max(1, int(WINDOW_HEIGHT / distance))
 
             wall_top = (WINDOW_HEIGHT - wall_height) // 2
@@ -151,6 +157,12 @@ class Game:
                 texture_column,
                 (1, wall_height),
             )
+            if self.shading_enabled:
+                shade = max(0, min(255, int(brightness * 255)))
+                scaled_column.fill(
+                    (shade, shade, shade),
+                    special_flags=pygame.BLEND_RGB_MULT,
+                )
 
             self.screen.blit(
                 scaled_column,
