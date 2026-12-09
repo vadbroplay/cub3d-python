@@ -37,9 +37,17 @@ class Game:
     def run(self) -> None:
         """Запускает игровой цикл."""
         running = True
+        pygame.mouse.set_visible(False)
+        pygame.event.set_grab(True)
+        pygame.mouse.get_rel()
 
         while running:
             delta_time = self.clock.tick(60) / 1000.0
+            mouse_dx, _ = pygame.mouse.get_rel()
+            mouse_sensitivity = 0.003
+
+            if mouse_dx != 0:
+                self._rotate(mouse_dx * mouse_sensitivity)
 
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
