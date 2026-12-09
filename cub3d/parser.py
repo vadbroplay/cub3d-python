@@ -20,6 +20,7 @@ class Scene:
 
     textures: TexturePaths
     door_texture: str | None
+    sprite_texture: str | None
     floor_color: tuple[int, int, int]
     ceiling_color: tuple[int, int, int]
     map_rows: tuple[str, ...]
@@ -83,7 +84,7 @@ def parse_scene(path: str | Path) -> Scene:
     map_started = False
 
     texture_keys = {"NO", "SO", "WE", "EA"}
-    optional_texture_keys = {"DO"}
+    optional_texture_keys = {"DO", "SP"}
 
     for raw_line in lines:
         line = raw_line.strip()
@@ -144,7 +145,7 @@ def parse_scene(path: str | Path) -> Scene:
         for x, char in enumerate(row):
             if char in "NSEW":
                 player_positions.append((x, y, char))
-            elif char not in " 01D":
+            elif char not in " 01DX":
                 raise SceneFormatError(
                     f"строка {y + 1}, колонка {x + 1}: "
                     f"недопустимый символ {char!r} в карте"
@@ -164,6 +165,7 @@ def parse_scene(path: str | Path) -> Scene:
             east=textures["EA"],
         ),
         door_texture=textures.get("DO"),
+        sprite_texture=textures.get("SP"),
         floor_color=floor_color,
         ceiling_color=ceiling_color,
         map_rows=tuple(map_rows),
